@@ -248,12 +248,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!SUPABASE_MODE || !supabase) return;
     tickRef.current++;
     if (tickRef.current % 8 !== 0) return;
-    const rows = state.trucks
-      .filter((t) => t.status === "active")
-      .map((t) => ({ id: t.id, lat: t.lat, lng: t.lng, wp_index: t.wpIndex, last_update: t.lastUpdate }));
-    if (rows.length) {
-      supabase.from("trucks").upsert(rows).then(({ error }) => { if (error) console.error("truck sync", error); });
-    }
+    // upsert FULL rows — partial upsert attempts INSERT with null NOT NULL
+    // columns (plate, name, ...) for missing trucks and fails with 400.
+    const full = state.trucks.filter((t) => t.status === "active").map(truckToRow);
+    if (full.length) supabase.from("trucks").upsert(full).then(({ error }) => { if (error) console.error("truck sync", error); });
   }, [state.trucks, supabase]);
 
   const currentUser = useMemo(
