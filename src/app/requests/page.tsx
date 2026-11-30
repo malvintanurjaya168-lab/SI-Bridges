@@ -159,7 +159,7 @@ function ReportReviewCard({ d, trucks, onDone }: { d: WasteDetection; trucks: { 
 }
 
 export default function RequestsPage() {
-  const { tasks, trucks, detections, updateTaskStatus, uploadTaskEvidence, assignTask, completeAssignment, currentUser, createTaskFromDetection } = useStore();
+  const { tasks, trucks, detections, updateTaskStatus, uploadTaskEvidence, assignTask, completeAssignment, currentUser, createTaskFromDetection, actionError, clearActionError } = useStore();
   const isAdmin = currentUser?.role === "admin";
   const isDriver = currentUser?.role === "truck_operator";
   const [busy, setBusy] = useState<string | null>(null);
@@ -246,6 +246,13 @@ export default function RequestsPage() {
         </div>
         <DemoTag />
       </div>
+
+      {actionError && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+          <p className="text-xs font-medium text-red-700">{actionError}</p>
+          <button onClick={clearActionError} className="shrink-0 text-xs font-semibold text-red-400 hover:text-red-600">Dismiss</button>
+        </div>
+      )}
 
       {/* ADMIN: citizen reports — inline review + dispatch */}
       {isAdmin && pendingReports.length > 0 && (

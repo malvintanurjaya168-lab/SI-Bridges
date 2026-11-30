@@ -62,6 +62,8 @@ interface Store extends AppState {
   currentUser: AppUser | null;
   authError: string;
   authBusy: boolean;
+  actionError: string | null;
+  clearActionError: () => void;
   login: (userId: string) => void;
   loginEmail: (email: string, password: string) => Promise<void>;
   loginGuest: () => Promise<void>;
@@ -133,6 +135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<AppMode>(SUPABASE_MODE ? "loading" : "demo");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const seq = useRef(1000);
   const supabase = getSupabase();
   const gpsLive = useRef<Set<string>>(new Set());
@@ -289,6 +292,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       currentUser,
       authError,
       authBusy,
+      actionError,
+      clearActionError: () => setActionError(null),
 
       login: (userId) => {
         setState((s) => ({ ...s, currentUserId: userId, loggedIn: true }));
@@ -437,12 +442,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (sb && created) {
           sb.from("cleaning_tasks").insert({ ...taskToRow(created), created_by: state.currentUserId }).then(({ error }) => {
             if (!error) {
+              setActionError(null);
               sb.from("detections").update({ status: "assigned" }).eq("id", detectionId).then(({ error: e2 }) => e2 && console.error(e2));
               return;
             }
             // Insert rejected (missing column / RLS / FK) — remove the ghost
             // task and release the detection back to 'verified' so admin can retry.
             console.error("createTaskFromDetection insert failed:", error.message);
+            setActionError(`Task creation failed: ${error.message}`);
             setState((s) => ({
               ...s,
               tasks: s.tasks.filter((t) => t.id !== created!.id),
@@ -463,7 +470,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         if (sb) {
           sb.from("cleaning_tasks").update({ status, notes: notes ?? null, updated_at: new Date().toISOString() }).eq("id", taskId)
-            .then(({ error }) => error && console.error(error));
+            .then(({ error }) => {
+              if (error) { console.error(error); setActionError(`Status update failed: ${error.message}`); }
+              else setActionError(null);
+            });
         }
       },
 
@@ -476,7 +486,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         if (sb) {
           sb.from("cleaning_tasks").update({ truck_id: truckId, team, status: "assigned", updated_at: new Date().toISOString() }).eq("id", taskId)
-            .then(({ error }) => error && console.error(error));
+            .then(({ error }) => {
+              if (error) { console.error(error); setActionError(`Assign failed: ${error.message}`); }
+              else setActionError(null);
+            });
         }
       },
 
@@ -511,7 +524,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             evidence_uploaded: true,
             evidence_url: evidenceUrl ?? null,
             updated_at: new Date().toISOString(),
-          }).eq("id", taskId).then(({ error }) => error && console.error(error));
+          }).eq("id", taskId).then(({ error }) => {
+            if (error) { console.error(error); setActionError(`Complete failed: ${error.message}`); }
+            else setActionError(null);
+          });
           if (detId) sb.from("detections").update({ status: "resolved" }).eq("id", detId).then(({ error }) => error && console.error(error));
         }
       },
