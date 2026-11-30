@@ -181,14 +181,15 @@ export default function RequestsPage() {
 
   const truckOf = (t: CleaningTask) => trucks.find((x) => x.id === t.truckId);
   const detOf = (t: CleaningTask) => (t.detectionId ? detections.find((d) => d.id === t.detectionId) : undefined);
-  // Show citizen reports needing action: brand-new ones, plus 'verified'
-  // ones whose task was never created (e.g. a failed dispatch insert) so
-  // admin can retry instead of the report silently disappearing.
+  // Show citizen reports needing action: 'new' or 'verified' ones that do
+  // NOT have a cleaning task yet. Once a task exists the report is dispatched
+  // and must not reappear — even if the detection status update lagged.
   const pendingReports = isAdmin
     ? detections.filter((d) =>
         d.source === "citizen_report" &&
         !dismissed.has(d.id) &&
-        (d.status === "new" || (d.status === "verified" && !tasks.some((t) => t.detectionId === d.id)))
+        !tasks.some((t) => t.detectionId === d.id) &&
+        (d.status === "new" || d.status === "verified")
       )
     : [];
 
