@@ -411,36 +411,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
 
       createTaskFromDetection: (detectionId, truckId, priority) => {
-        let created: CleaningTask | null = null;
-        setState((s) => {
-          const det = s.detections.find((d) => d.id === detectionId);
-          if (!det) return s;
-          const truck = truckId ? s.trucks.find((t) => t.id === truckId) : undefined;
-          const task: CleaningTask = {
-            id: genId("TSK"),
-            title: `Clean ${det.severity} accumulation — ${det.location}`,
-            location: det.location,
-            district: det.district,
-            lat: det.lat,
-            lng: det.lng,
-            priority: priority ?? (det.severity === "high" ? "critical" : det.severity === "moderate" ? "high" : "medium"),
-            status: truck ? "assigned" : "pending",
-            detectionId,
-            truckId: truck?.id,
-            team: truck?.team,
-            createdBy: currentUser?.name ?? "System",
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-          created = task;
-          return {
-            ...s,
-            tasks: [task, ...s.tasks],
-            detections: s.detections.map((d) => (d.id === detectionId ? { ...d, status: "assigned" as const } : d)),
-          };
-        });
-        if (sb && created) {
-          sb.from("cleaning_tasks").insert({ ...taskToRow(created), created_by: state.currentUserId }).then(({ error }) => {
+        // Compute the task BEFORE setState — updater functions may run
+        // deferred, so side-effects (DB insert) can't live inside them.
+        const det = state.detections.find((d) => d.id === detectionId);
+        if (!det) return null;
+        const truck = truckId ? state.trucks.find((t) => t.id === truckId) : undefined;
+        const task: CleaningTask = {
+          id: genId("TSK"),
+          title: `Clean ${det.severity} accumulation — ${det.location}`,
+          location: det.location,
+          district: det.district,
+          lat: det.lat,
+          lng: det.lng,
+          priority: priority ?? (det.severity === "high" ? "critical" : det.severity === "moderate" ? "high" : "medium"),
+          status: truck ? "assigned" : "pending",
+          detectionId,
+          truckId: truck?.id,
+          team: truck?.team,
+          createdBy: currentUser?.name ?? "System",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        setState((s) => ({
+          ...s,
+          tasks: [task, ...s.tasks],
+          detections: s.detections.map((d) => (d.id === detectionId ? { ...d, status: "assigned" as const } : d)),
+        }));
+        if (sb) {
+          sb.from("cleaning_tasks").insert({ ...taskToRow(task), created_by: state.currentUserId }).then(({ error }) => {
             if (!error) {
               setActionError(null);
               sb.from("detections").update({ status: "assigned" }).eq("id", detectionId).then(({ error: e2 }) => e2 && console.error(e2));
@@ -452,13 +450,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setActionError(`Task creation failed: ${error.message}`);
             setState((s) => ({
               ...s,
-              tasks: s.tasks.filter((t) => t.id !== created!.id),
+              tasks: s.tasks.filter((t) => t.id !== task.id),
               detections: s.detections.map((d) => (d.id === detectionId && d.status === "assigned" ? { ...d, status: "verified" as const } : d)),
             }));
             sb.from("detections").update({ status: "verified" }).eq("id", detectionId).then(() => {});
           });
         }
-        return created;
+        return task;
       },
 
       updateTaskStatus: (taskId, status, notes) => {
