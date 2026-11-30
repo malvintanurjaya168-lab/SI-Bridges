@@ -95,7 +95,7 @@ export default function ReportPage() {
       // Citizen reports default to moderate/low-confidence; AI photo analysis may raise it.
       // A staff member must still review before any truck is dispatched.
       severity: ai?.severity ?? "moderate",
-      confidence: ai ? Math.min(ai.confidence, 70) : 40,
+      confidence: ai ? Math.min(Math.round(ai.confidence), 70) : 40,
       aiClass: ai ? `citizen_report_${ai.engine}` : "citizen_report",
       source: "citizen_report",
       observations: [

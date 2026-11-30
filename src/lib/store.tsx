@@ -263,7 +263,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const actions = useMemo((): Store => {
     const sb = supabase;
-    const uid = () => state.currentUserId ?? undefined;
 
     const patchDetection = (id: string, p: Partial<WasteDetection>) => {
       setState((s) => ({ ...s, detections: s.detections.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
@@ -332,10 +331,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           id: genId("DET"),
           detectedAt: new Date().toISOString(),
           status: "new",
+          // DB column is int — clamp/round so decimal AI scores can't fail the insert
+          confidence: Math.min(100, Math.max(0, Math.round(d.confidence))),
         };
         setState((s) => ({ ...s, detections: [det, ...s.detections] }));
         if (sb) {
-          sb.from("detections").insert(detectionToRow(det, uid())).then(({ error }) => error && console.error(error));
+          // No verified_by — the reporter is not the reviewer; avoids FK issues for anonymous users
+          sb.from("detections").insert(detectionToRow(det)).then(({ error }) => {
+            if (error) console.error("Detection insert failed:", error.message);
+          });
           if (d.severity === "high") {
             const alert: Alert = {
               id: genId("ALT"), type: "high_waste", severity: "critical",
